@@ -51,7 +51,9 @@ export function createAccretionDisk(center: THREE.Vector3): AccretionDiskHandle 
   const group = new THREE.Group();
   group.name = "AccretionDiskGroup";
   group.position.copy(center);
-  group.rotation.set(THREE.MathUtils.degToRad(10), 0, THREE.MathUtils.degToRad(-6));
+  // Tilted -14 deg on X (front edge dipping toward low-angle camera) and -8 deg on Z
+  // so the swirling plasma ellipse & Doppler asymmetry read dramatically across all phases
+  group.rotation.set(THREE.MathUtils.degToRad(-14), 0, THREE.MathUtils.degToRad(-8));
 
   // Annular ring rotated into local XZ plane so positionLocal.xz gives direct disk coordinates
   const geometry = new THREE.RingGeometry(INNER_RADIUS, OUTER_RADIUS, 160, 40);
@@ -124,26 +126,40 @@ export function createAccretionDisk(center: THREE.Vector3): AccretionDiskHandle 
     const doppler = clamp(dot(tangentXZ, uCamDirXZ), float(-1.0), float(1.0));
     const dopplerT = doppler.mul(0.5).add(0.5); // 0 = receding, 1 = approaching
 
-    // Luminance boost: ~0.35x on receding side -> ~2.2x on approaching side
-    const dopplerLuminance = mix(float(0.35), float(2.2), pow(dopplerT, float(1.35)));
+    // Luminance boost: ~0.62x on receding warm gold-violet side -> ~2.55x on approaching cyan-white side
+    const dopplerLuminance = mix(float(0.62), float(2.55), pow(dopplerT, float(1.3)));
 
     // Spectral Doppler shift:
-    // Receding: deep violet (#6d28d9) -> warm gold (#d97706)
-    // Approaching: pale sky-cyan (#e0f2fe) -> HDR white (#ffffff)
-    const recedingColor = mix(color(0x6d28d9), color(0xd97706), smoothstep(float(0.15), float(0.75), streakDensity.add(innerHeat.mul(0.6))));
-    const approachingColor = mix(color(0xe0f2fe), vec3(1.45, 1.5, 1.65), smoothstep(float(0.35), float(0.95), streakDensity.add(innerHeat.mul(0.8))));
+    // Receding: deep violet (#7c3aed) -> molten astral gold (#f59e0b)
+    // Approaching: electric sky-cyan (#7dd3fc) -> HDR white (#ffffff)
+    const recedingColor = mix(
+      color(0x7c3aed),
+      color(0xf59e0b),
+      smoothstep(float(0.12), float(0.68), streakDensity.add(innerHeat.mul(0.65))),
+    );
+    const approachingColor = mix(
+      color(0x7dd3fc),
+      vec3(1.65, 1.8, 2.05),
+      smoothstep(float(0.28), float(0.88), streakDensity.add(innerHeat.mul(0.8))),
+    );
 
-    const spectralColor = mix(recedingColor, approachingColor, smoothstep(float(0.22), float(0.82), dopplerT));
+    const spectralColor = mix(
+      recedingColor,
+      approachingColor,
+      smoothstep(float(0.24), float(0.78), dopplerT),
+    );
 
     // Hot white-cyan core rim right along the innermost stable circular orbit
-    const iscoRim = color(0xe0f2fe).mul(innerHeat.mul(1.25).mul(dopplerLuminance));
+    const iscoRim = mix(color(0xfbbf24), color(0xe0f2fe), dopplerT).mul(
+      innerHeat.mul(1.45).mul(dopplerLuminance),
+    );
 
     const plasmaLuminance = radialEnvelope
-      .mul(float(0.32).add(streakDensity.mul(1.25)))
+      .mul(float(0.45).add(streakDensity.mul(1.55)))
       .mul(dopplerLuminance);
 
     const energyScale = uEnergy
-      .mul(float(1.0).sub(uVacuumDip.mul(0.72)))
+      .mul(float(1.0).sub(uVacuumDip.mul(0.78)))
       .mul(uDetonationFade);
 
     return spectralColor.mul(plasmaLuminance).add(iscoRim.mul(innerEdge)).mul(energyScale);

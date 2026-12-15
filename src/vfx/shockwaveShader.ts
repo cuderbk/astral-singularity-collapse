@@ -83,14 +83,15 @@ export function createShockwaveSystem(center: THREE.Vector3): ShockwaveHandle {
     );
 
     // Sharp outer Fresnel energy shell + noise-eroded trailing inner edge
-    const outerRim = pow(fresnel, float(3.2));
-    const hotEdge = pow(fresnel, float(7.5));
-    const trailingShell = pow(fresnel, float(1.45)).mul(erodedNoise);
+    // Steep Fresnel exponents keep the dome interior crystal-clear so the cosmic sky stays dark
+    const outerRim = pow(fresnel, float(4.2));
+    const hotEdge = pow(fresnel, float(9.0));
+    const trailingShell = pow(fresnel, float(2.85)).mul(erodedNoise);
 
     const shellIntensity = outerRim
-      .mul(1.25)
-      .add(hotEdge.mul(1.45))
-      .add(trailingShell.mul(0.72));
+      .mul(1.15)
+      .add(hotEdge.mul(1.35))
+      .add(trailingShell.mul(0.52));
 
     // HDR cyan-white -> golden -> violet spectral progression across shockwaveProgress
     const cyanWhiteHDR = vec3(2.25, 2.75, 3.25);

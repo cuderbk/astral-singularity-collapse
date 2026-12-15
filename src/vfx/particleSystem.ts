@@ -3,6 +3,7 @@ import type { Node } from "three/webgpu";
 import {
   Fn,
   If,
+  cameraPosition,
   clamp,
   color,
   cos,
@@ -85,83 +86,91 @@ function buildAnalyticalTrajectory(
   );
 
   // ---------------------------------------------------------------------------
-  // Phase 1 (0.00 - 0.22): Rising golden-violet stardust from sanctuary ring
-  // radius 2..14 m, y = 0.2..6.0 m
+  // Phase 1 (0.00 - 0.22): Subtle golden-violet stardust rising from outer rune ring
+  // Keeps hero mage & unfolding astrolabe crystal-clear in the center
   // ---------------------------------------------------------------------------
   const p1T = smoothstep(float(0.0), float(0.22), uTimeline);
-  const r1 = mix(float(2.0), float(14.0), pow(s1, float(0.75)));
-  const angle1 = baseAngle.add(p1T.mul(mix(float(0.55), float(1.55), seed)));
-  const y1 = mix(float(0.2), float(3.1), s2).add(p1T.mul(mix(float(0.8), float(2.9), seed)));
+  const r1 = mix(float(5.2), float(14.5), pow(s1, float(0.7)));
+  const angle1 = baseAngle.add(p1T.mul(mix(float(0.55), float(1.45), seed)));
+  const y1 = mix(float(0.18), float(2.4), pow(s2, float(1.4))).add(
+    p1T.mul(mix(float(0.5), float(2.2), seed)),
+  );
   const pos1 = vec3(
     uCenter.x.add(cos(angle1).mul(r1)),
     y1,
     uCenter.z.add(sin(angle1).mul(r1)),
   );
   const vel1 = vec3(
-    sin(angle1).negate().mul(1.8),
-    mix(float(0.9), float(2.1), seed),
-    cos(angle1).mul(1.8),
+    sin(angle1).negate().mul(1.6),
+    mix(float(0.6), float(1.6), seed),
+    cos(angle1).mul(1.6),
   );
-  const e1 = mix(float(0.16), float(0.46), p1T).mul(mix(float(0.55), float(1.0), seed));
+  const e1 = mix(float(0.12), float(0.55), pow(seed, float(1.3))).mul(mix(float(0.5), float(1.0), p1T));
 
   // ---------------------------------------------------------------------------
-  // Phase 2 (0.22 - 0.62): Helical accretion vortex pulling toward center
-  // inner tight streams + outer cosmic wisps (radius 2.5..18 m)
+  // Phase 2 (0.22 - 0.62): Sleek tilted helical accretion vortex strictly outside
+  // the #000000 event horizon (r = 4.4..19.0 m) + thin tapered disk profile
   // ---------------------------------------------------------------------------
   const p2T = smoothstep(float(0.2), float(0.62), uTimeline);
-  const r2Start = mix(float(3.6), float(18.0), pow(s1, float(1.1)));
-  const r2End = mix(float(2.5), float(14.8), pow(s1, float(1.35)));
+  const r2Start = mix(float(5.4), float(19.5), pow(s1, float(1.15)));
+  const r2End = mix(float(4.4), float(15.5), pow(s1, float(1.35)));
   const r2 = mix(r2Start, r2End, p2T);
 
-  const swirlSpeed2 = mix(float(13.5), float(4.2), s1);
+  const swirlSpeed2 = mix(float(14.0), float(4.0), s1);
   const angle2 = baseAngle.add(p2T.mul(swirlSpeed2)).add(float(1.1));
-  const ySpread2 = mix(float(1.15), float(4.8), s1).mul(s2.mul(2.0).sub(1.0));
-  const spiralWave = sin(angle2.mul(2.0).add(seed.mul(TWO_PI))).mul(0.55).mul(s1);
-  const y2Target = uCenter.y.add(ySpread2).add(spiralWave);
-  const y2 = mix(y1, y2Target, smoothstep(float(0.18), float(0.5), uTimeline));
+  const localX2 = cos(angle2).mul(r2);
+  const localZ2 = sin(angle2).mul(r2);
 
-  const pos2 = vec3(
-    uCenter.x.add(cos(angle2).mul(r2)),
-    y2,
-    uCenter.z.add(sin(angle2).mul(r2)),
+  // Tapered disk thickness: razor-thin near ISCO, gentle flare outward + subtle spiral ripple
+  const diskThick2 = mix(float(0.18), float(1.65), pow(s1, float(1.25))).mul(
+    s2.mul(2.0).sub(1.0),
   );
-  const tangSpeed2 = mix(float(9.5), float(4.5), s1);
+  const spiralWave = sin(angle2.mul(2.0).add(seed.mul(TWO_PI))).mul(0.35).mul(s1);
+  const localY2 = diskThick2.add(spiralWave);
+
+  // Match the accretion disk tilt (-14 deg around X, -8 deg around Z) so vortex hugs the plasma disk
+  const tiltY2 = localY2.mul(0.9703).add(localZ2.mul(0.2419)).sub(localX2.mul(0.1392));
+  const tiltZ2 = localZ2.mul(0.9703).sub(localY2.mul(0.2419));
+  const y2Target = uCenter.y.add(tiltY2);
+  const y2 = mix(y1, y2Target, smoothstep(float(0.18), float(0.46), uTimeline));
+
+  const pos2 = vec3(uCenter.x.add(localX2), y2, uCenter.z.add(tiltZ2));
+  const tangSpeed2 = mix(float(10.5), float(4.5), s1);
   const vel2 = vec3(
     sin(angle2).negate().mul(tangSpeed2).sub(cos(angle2).mul(1.6)),
     uCenter.y.sub(y2).mul(0.55),
     cos(angle2).mul(tangSpeed2).sub(sin(angle2).mul(1.6)),
   );
-  const e2 = mix(float(0.36), float(0.78), p2T).mul(
-    mix(float(0.65), float(1.0), s1.oneMinus()),
+  const e2 = mix(float(0.22), float(0.88), pow(s1.oneMinus(), float(1.15))).mul(
+    mix(float(0.65), float(1.0), p2T),
   );
 
   // ---------------------------------------------------------------------------
-  // Phase 3 (0.62 - 0.76): Violent gravitational implosion + Vacuum Dip
-  // radius -> 0.3..2.5 m, white-cyan surge, dims slightly during 0.74..0.76
+  // Phase 3 (0.62 - 0.76): Spherical gravitational implosion shell + Vacuum Dip
+  // Strictly spherical (sinTheta/cosTheta) — zero cubic/cylindrical silhouette
   // ---------------------------------------------------------------------------
   const p3T = smoothstep(float(0.62), float(0.755), uTimeline);
   const pinchCurve = pow(p3T, float(1.35));
-  const r3Min = mix(float(0.3), float(2.5), pow(s1, float(1.5)));
+  const r3Min = mix(float(1.65), float(4.6), pow(s1, float(1.45)));
   const r3 = mix(r2, r3Min, pinchCurve);
   const angle3 = angle2.add(p3T.mul(mix(float(9.5), float(3.8), s1)));
-  const y3Target = uCenter.y.add(
-    s2.mul(2.0).sub(1.0).mul(mix(float(0.22), float(1.75), s1)),
-  );
-  const y3 = mix(y2, y3Target, pinchCurve);
 
-  const pos3 = vec3(
-    uCenter.x.add(cos(angle3).mul(r3)),
-    y3,
-    uCenter.z.add(sin(angle3).mul(r3)),
+  const sphereDir3 = vec3(
+    sinTheta.mul(cos(angle3)),
+    cosTheta,
+    sinTheta.mul(sin(angle3)),
   );
+  const pos3Sphere = uCenter.add(sphereDir3.mul(r3));
+  const pos3 = mix(pos2, pos3Sphere, pinchCurve);
+
   const toCenter3 = uCenter.sub(pos3);
   const vel3 = vec3(
     sin(angle3).negate().mul(11.0).add(toCenter3.x.mul(3.2)),
     toCenter3.y.mul(3.2),
     cos(angle3).mul(11.0).add(toCenter3.z.mul(3.2)),
   );
-  const e3Peak = mix(e2, float(1.0), smoothstep(float(0.62), float(0.732), uTimeline));
-  const e3 = e3Peak.mul(float(1.0).sub(uVacuumDip.mul(0.52)));
+  const e3Peak = mix(e2, float(0.95), smoothstep(float(0.62), float(0.732), uTimeline));
+  const e3 = e3Peak.mul(float(1.0).sub(uVacuumDip.mul(0.82)));
 
   // ---------------------------------------------------------------------------
   // Phase 4 (0.76 - 1.00): Radial starfield nebula detonation (radius -> 35+ m)
@@ -233,45 +242,57 @@ function createParticleSpriteMaterial(
 
   material.positionNode = positionNode;
 
-  // Scale in [0.06, 0.28] m: crisp pinpoints with subtle hero-spark variation
+  // Fine cosmic pinpoint scale [0.025, 0.14] m + camera near-plane fade to eliminate lens bokeh blobs
+  const camDist = length(positionNode.sub(cameraPosition));
+  const camFade = smoothstep(float(3.0), float(8.5), camDist);
+
   const detFlash = smoothstep(float(0.758), float(0.768), uTimeline).mul(
     smoothstep(float(0.78), float(0.88), uTimeline).oneMinus(),
   );
-  const baseScale = mix(float(0.06), float(0.16), pow(seedVertexNode, float(2.2)));
-  const energyBoost = float(0.72).add(energyVertexNode.mul(0.78));
-  const dipTighten = float(1.0).sub(uVacuumDip.mul(0.28));
-  const rawScale = baseScale.mul(energyBoost).mul(dipTighten).add(detFlash.mul(0.05));
-  material.scaleNode = clamp(rawScale, float(0.06), float(0.28));
+  const baseScale = mix(float(0.026), float(0.095), pow(seedVertexNode, float(3.2)));
+  const energyBoost = float(0.72).add(energyVertexNode.mul(0.55));
+  const dipTighten = float(1.0).sub(uVacuumDip.mul(0.45));
+  const rawScale = baseScale.mul(energyBoost).mul(dipTighten).add(detFlash.mul(0.035));
+  material.scaleNode = clamp(rawScale, float(0.022), float(0.14)).mul(camFade);
 
-  // Pass energy & seed via varyings so fragment stage does zero redundant vertex/hash work
+  // Pass energy, seed & camera fade via varyings so fragment stage does zero redundant vertex/hash work
   const vEnergy = energyVertexNode.toVarying("vParticleEnergy");
   const vSeed = seedVertexNode.toVarying("vParticleSeed");
+  const vCamFade = camFade.toVarying("vParticleCamFade");
 
   const colorFn = Fn(() => {
     const centered = uv().sub(0.5).mul(2.0);
     const r2 = dot(centered, centered);
 
-    // Smooth circular mask reaching exact 0 at quad edge (r2 = 1.0)
+    // Crisp star/spark pinpoint mask reaching exact 0 at quad edge (r2 = 1.0)
     const edgeFade = smoothstep(float(0.04), float(1.0), r2).oneMinus();
-    const hotCore = exp(r2.mul(-8.5));
-    const softHalo = exp(r2.mul(-2.6)).mul(0.32);
+    const hotCore = exp(r2.mul(-13.5));
+    const softHalo = exp(r2.mul(-3.8)).mul(0.14);
     const radialMask = hotCore.add(softHalo).mul(edgeFade);
 
-    // HDR temperature ramp: deep violet -> electric cyan -> celestial gold -> white-hot
+    // HDR temperature ramp: deep violet -> astral gold -> electric cyan -> white-hot
     const temp = clamp(vEnergy, float(0.0), float(1.0));
     const colViolet = color(0x6d28d9);
+    const colGold = color(0xf59e0b);
     const colCyan = color(0x38bdf8);
-    const colGold = color(0xffbe55);
     const colWhite = color(0xffffff);
 
-    const c1 = mix(colViolet, colCyan, smoothstep(float(0.08), float(0.46), temp));
-    const c2 = mix(c1, colGold, smoothstep(float(0.44), float(0.76), temp));
-    const c3 = mix(c2, colWhite, smoothstep(float(0.74), float(0.98), temp));
+    const c1 = mix(colViolet, colGold, smoothstep(float(0.08), float(0.45), temp));
+    const c2 = mix(c1, colCyan, smoothstep(float(0.42), float(0.78), temp));
+    const c3 = mix(c2, colWhite, smoothstep(float(0.78), float(0.98), temp));
 
-    // Slight cool-violet to gold tint shift during early anticipation vs late detonation embers
-    const sparkTwinkle = mix(float(0.78), float(1.22), vSeed);
-    const hdrGain = mix(float(0.35), float(1.55), pow(temp, float(1.25)))
+    // Phase-aware brightness envelope: subtle in Phase 1 & Vacuum Dip, lush in Phase 2 & 4
+    const phase1Calm = mix(float(0.24), float(1.0), smoothstep(float(0.18), float(0.32), uTimeline));
+    const phase4Control = mix(float(1.0), float(0.62), smoothstep(float(0.76), float(0.84), uTimeline));
+    const dipDim = float(1.0).sub(uVacuumDip.mul(0.82));
+
+    const sparkTwinkle = mix(float(0.65), float(1.35), vSeed);
+    const hdrGain = mix(float(0.22), float(1.35), pow(temp, float(1.2)))
       .mul(sparkTwinkle)
+      .mul(phase1Calm)
+      .mul(phase4Control)
+      .mul(dipDim)
+      .mul(vCamFade)
       .mul(brightnessScale);
 
     return c3.mul(radialMask).mul(hdrGain);

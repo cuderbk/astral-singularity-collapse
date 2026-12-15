@@ -265,7 +265,7 @@ export function evaluateMonolithTransform(
     u >= 0.76 ? smootherstep(0.76, 0.8, u) * (1 - smootherstep(0.84, 0.98, u)) : 0;
 
   const swirlAngle = env * (swirlProgress * 1.15 * Math.PI * (0.7 + 0.15 * Math.sin(angleSeed)) - blastPulse * 0.45);
-  const radialScale = 1 - env * (0.44 * swirlProgress - 0.18 * blastPulse);
+  const radialScale = 1 - env * (0.22 * swirlProgress - 0.14 * blastPulse);
 
   const cosA = Math.cos(swirlAngle);
   const sinA = Math.sin(swirlAngle);
@@ -279,8 +279,8 @@ export function evaluateMonolithTransform(
   const targetYDelta = SINGULARITY_CENTER[1] - basePos[1];
   const verticalLift =
     env *
-    (0.56 * targetYDelta * (0.55 + 0.45 * swirlProgress) +
-      0.75 * Math.sin(angleSeed * 2 + u * Math.PI * 3) * (0.6 + 0.4 * harmonicOffset));
+    (0.36 * targetYDelta * (0.55 + 0.45 * swirlProgress) +
+      0.65 * Math.sin(angleSeed * 2 + u * Math.PI * 3) * (0.6 + 0.4 * harmonicOffset));
 
   const offset: Vec3Tuple = [
     rotatedX - relX,

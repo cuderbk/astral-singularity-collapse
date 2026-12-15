@@ -139,30 +139,32 @@ export function createSingularityCore(center: THREE.Vector3): SingularityHandle 
     const primaryArc = exp(abs(r.sub(primaryTargetR)).mul(-34.0)).mul(float(0.45).add(polarWeight.mul(0.75)));
 
     // Secondary Gargantua-style curved upper/lower lensing arches
-    const archTargetR = float(0.47).sub(polarWeight.mul(0.06)).sub(uCollapsePinch.mul(0.09));
-    const archWidth = mix(float(14.0), float(8.5), polarWeight);
+    const archTargetR = float(0.45).sub(polarWeight.mul(0.055)).sub(uCollapsePinch.mul(0.08));
+    const archWidth = mix(float(14.5), float(7.5), polarWeight);
     const polarArch = exp(abs(r.sub(archTargetR)).mul(archWidth.negate()))
-      .mul(smoothstep(float(0.2), float(0.92), polarWeight))
-      .mul(float(0.55).add(filaments.mul(0.85)));
+      .mul(smoothstep(float(0.16), float(0.88), polarWeight))
+      .mul(float(0.65).add(filaments.mul(0.85)));
 
     // Soft outer gravitational corona
-    const corona = exp(r.sub(innerHorizonR).mul(-5.2))
-      .mul(float(0.32).add(polarWeight.mul(0.45)))
+    const corona = exp(r.sub(innerHorizonR).mul(-5.6))
+      .mul(float(0.28).add(polarWeight.mul(0.42)))
       .mul(float(0.65).add(filaments.mul(0.55)));
 
     const totalMask = primaryArc
-      .mul(1.4)
-      .add(polarArch.mul(1.15))
-      .add(corona.mul(0.42))
+      .mul(1.25)
+      .add(polarArch.mul(1.55))
+      .add(corona.mul(0.35))
       .mul(outsideShadow)
       .mul(outerFade);
 
-    const colViolet = mix(color(0x7c3aed), color(0xd97706), uDetonationMix.mul(0.85));
+    // Subtle Doppler tint across the lensing arches (warm gold-violet on one side, cyan-white on the other)
+    const sideMix = smoothstep(float(-0.55), float(0.55), p.x);
+    const colViolet = mix(color(0x7c3aed), color(0xf59e0b), sideMix.oneMinus().mul(0.65).add(uDetonationMix.mul(0.65)));
     const colCyan = mix(color(0x38bdf8), color(0xfde68a), uDetonationMix.mul(0.8));
-    const colHot = vec3(2.4, 2.55, 2.8);
+    const colHot = vec3(2.1, 2.3, 2.65);
 
-    const gradCol = mix(colViolet, colCyan, clamp(polarArch.add(primaryArc), float(0.0), float(1.0)));
-    const finalCol = mix(gradCol, colHot, smoothstep(float(0.45), float(1.1), primaryArc));
+    const gradCol = mix(colViolet, colCyan, clamp(sideMix.mul(0.75).add(primaryArc.mul(0.4)), float(0.0), float(1.0)));
+    const finalCol = mix(gradCol, colHot, smoothstep(float(0.55), float(1.25), primaryArc));
 
     const energyGain = uAccretionEnergy
       .mul(0.95)
@@ -228,12 +230,12 @@ export function createSingularityCore(center: THREE.Vector3): SingularityHandle 
       .mul(float(0.45).add(streamFbm.mul(0.75)))
       .mul(float(0.7).add(coreStreak.mul(0.5)));
 
-    // Hot white-cyan core filament wrapped in electric violet-blue sheath
-    const innerBeam = pow(saturate(ndotv), float(4.2)).mul(poleFade).mul(tipFade);
-    const sheathColor = mix(color(0x7c3aed), color(0x38bdf8), streamFbm);
-    const coreColor = vec3(2.0, 2.35, 2.75);
+    // Subtle violet-cyan relativistic plasma jets (accent, never overpowering the lensing halo)
+    const innerBeam = pow(saturate(ndotv), float(5.5)).mul(poleFade).mul(tipFade);
+    const sheathColor = mix(color(0x6d28d9), color(0x38bdf8), streamFbm);
+    const coreColor = vec3(1.15, 1.45, 1.85);
 
-    const col = sheathColor.mul(plasmaDensity.mul(1.35)).add(coreColor.mul(innerBeam.mul(0.95)));
+    const col = sheathColor.mul(plasmaDensity.mul(0.62)).add(coreColor.mul(innerBeam.mul(0.38)));
     return col.mul(uJetStrength);
   });
 
@@ -274,16 +276,21 @@ export function createSingularityCore(center: THREE.Vector3): SingularityHandle 
     uVacuumDip.value = state.vacuumDip;
     uDetonationMix.value = state.u >= 0.76 ? smoothstepJS(0.76, 0.785, state.u) : 0;
 
-    // 1. Scale event horizon sphere
+    // 1. Scale event horizon sphere (preserve a crisp compressed #000000 silhouette during Vacuum Dip u=0.75)
     const radius = Math.max(0, state.singularityRadius);
-    coreMesh.visible = radius > 0.005;
+    const vacuumSilhouetteFloor =
+      state.u < 0.76
+        ? 1.15 * state.collapsePinch * (1 - smoothstepJS(0.754, 0.76, state.u))
+        : 0;
+    const visualRadius = radius > 0.005 ? Math.max(radius, vacuumSilhouetteFloor) : 0;
+    coreMesh.visible = visualRadius > 0.005;
     if (coreMesh.visible) {
-      coreMesh.scale.setScalar(radius);
+      coreMesh.scale.setScalar(visualRadius);
     }
 
     // 2. Billboard gravitational lensing halo toward camera & match inner shadow to event horizon radius
     haloMesh.quaternion.copy(camera.quaternion);
-    const haloRadius = Math.max(radius, 0.35 * state.accretionEnergy);
+    const haloRadius = Math.max(visualRadius, 0.35 * state.accretionEnergy);
     const haloSpan = (haloRadius / 0.275) * 2.0 * (1 - 0.16 * state.collapsePinch);
     haloMesh.visible = haloSpan > 0.05 && (state.accretionEnergy > 0.01 || state.singularityIntensity > 0.01);
     if (haloMesh.visible) {

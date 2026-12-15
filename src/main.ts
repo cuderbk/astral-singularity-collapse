@@ -514,26 +514,6 @@ async function bootstrap(): Promise<void> {
     });
   };
 
-  // Expose debug handle for automated multi-phase browser inspection
-  window.__APP__ = {
-    seek: (u: number) => {
-      seekTo(u);
-      postProcessing.render();
-      updateHudNow();
-    },
-    setPaused: (nextPaused: boolean) => {
-      paused = Boolean(nextPaused);
-      updateHudNow();
-    },
-    setCameraMode: (mode: CameraMode) => {
-      cameraDirector.setMode(mode);
-      cameraDirector.update(currentState, 0);
-      postProcessing.render();
-      updateHudNow();
-    },
-    getTelemetry,
-  };
-
   // Apply initial state before precompiling shaders
   seekTo(initialU);
 
@@ -545,6 +525,7 @@ async function bootstrap(): Promise<void> {
   timer.connect(document);
 
   let hudAccum = 0;
+  postProcessing.render();
   updateHudNow();
 
   renderer.setAnimationLoop((timestamp: number) => {
@@ -581,6 +562,26 @@ async function bootstrap(): Promise<void> {
       updateHudNow();
     }
   });
+
+  // Expose debug handle AFTER pipelines are compiled, first frame rendered, and HUD synced
+  window.__APP__ = {
+    seek: (u: number) => {
+      seekTo(u);
+      postProcessing.render();
+      updateHudNow();
+    },
+    setPaused: (nextPaused: boolean) => {
+      paused = Boolean(nextPaused);
+      updateHudNow();
+    },
+    setCameraMode: (mode: CameraMode) => {
+      cameraDirector.setMode(mode);
+      cameraDirector.update(currentState, 0);
+      postProcessing.render();
+      updateHudNow();
+    },
+    getTelemetry,
+  };
 
   // 8. Responsive resize & explicit GPU disposal on teardown
   const handleResize = (): void => {
