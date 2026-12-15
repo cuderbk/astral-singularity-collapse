@@ -797,19 +797,22 @@ def build_monoliths(
 
         bm = bmesh.new()
         try:
-            # Build 4-tier jagged obelisk column with origin cleanly at local Z=0
-            z_levels = [0.0, height * 0.28, height * 0.68, height]
-            r_levels = [r_base, r_mid, r_mid * 0.86, r_top]
+            # Build 5-tier jagged obelisk column with origin at local Z=0 and a grounded
+            # foundation skirt extending down to local Z=-0.22m so outer pillars seat
+            # flush into the stepped Sanctuary_Platform terraces (Z=-0.06m and Z=-0.16m).
+            z_levels = [-0.22, 0.0, height * 0.28, height * 0.68, height]
+            r_levels = [r_base * 1.06, r_base, r_mid, r_mid * 0.86, r_top]
             ring_verts = []
 
             for lvl_i, (zl, rl) in enumerate(zip(z_levels, r_levels)):
                 ring = []
-                twist = lvl_i * rng.uniform(-0.08, 0.08)
+                twist = max(0, lvl_i - 1) * rng.uniform(-0.08, 0.08)
+                lean_t = max(0.0, zl / height)
                 for s_i in range(sides):
                     a = twist + (2.0 * math.pi * s_i) / sides
                     jitter = 1.0 + rng.uniform(-0.12, 0.12)
-                    vx = math.cos(a) * rl * jitter + lean_x * (zl / height)
-                    vy = math.sin(a) * rl * jitter + lean_y * (zl / height)
+                    vx = math.cos(a) * rl * jitter + lean_x * lean_t
+                    vy = math.sin(a) * rl * jitter + lean_y * lean_t
                     vz = zl
                     # Slanted chisel-cut top
                     if lvl_i == len(z_levels) - 1:

@@ -92,6 +92,26 @@ function main() {
   const packedOrmMaterials = fullPbrMaterials.filter(
     (mat) => mat.occlusionTexture.index === mat.pbrMetallicRoughness.metallicRoughnessTexture.index
   );
+  if (packedOrmMaterials.length === 0) {
+    throw new Error(
+      "sanctuary.glb has no packed ORM material (occlusionTexture.index === pbrMetallicRoughness.metallicRoughnessTexture.index)"
+    );
+  }
+
+  const mageMaterials = mage.gltf.materials ?? [];
+  const magePackedOrmMaterials = mageMaterials.filter((mat) => {
+    const pbr = mat.pbrMetallicRoughness ?? {};
+    return Boolean(
+      mat.occlusionTexture &&
+      pbr.metallicRoughnessTexture &&
+      mat.occlusionTexture.index === pbr.metallicRoughnessTexture.index
+    );
+  });
+  if (magePackedOrmMaterials.length === 0) {
+    throw new Error(
+      "mage_astrolabe.glb has no packed ORM material (occlusionTexture.index === pbrMetallicRoughness.metallicRoughnessTexture.index)"
+    );
+  }
 
   console.log("GLB Verification PASSED");
   console.log(
@@ -101,10 +121,13 @@ function main() {
     `  sanctuary.glb full-PBR materials: ${fullPbrMaterials.map((m) => m.name).join(", ")}`
   );
   console.log(
-    `  sanctuary.glb packed ORM (occlusionTexture.index === metallicRoughnessTexture.index): ${packedOrmMaterials.map((m) => m.name).join(", ") || "none"}`
+    `  sanctuary.glb packed ORM (occlusionTexture.index === metallicRoughnessTexture.index): ${packedOrmMaterials.map((m) => m.name).join(", ")}`
   );
   console.log(
-    `  mage_astrolabe.glb: ${(mage.size / 1024).toFixed(1)} KB, nodes=${mage.gltf.nodes?.length ?? 0}, materials=${mage.gltf.materials?.length ?? 0}, textures=${mage.gltf.textures?.length ?? 0}`
+    `  mage_astrolabe.glb: ${(mage.size / 1024).toFixed(1)} KB, nodes=${mage.gltf.nodes?.length ?? 0}, materials=${mageMaterials.length}, textures=${mage.gltf.textures?.length ?? 0}`
+  );
+  console.log(
+    `  mage_astrolabe.glb packed ORM (occlusionTexture.index === metallicRoughnessTexture.index): ${magePackedOrmMaterials.map((m) => m.name).join(", ")}`
   );
 }
 
