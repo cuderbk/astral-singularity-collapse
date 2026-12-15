@@ -500,29 +500,36 @@ async function bootstrap(): Promise<void> {
     },
   });
 
+  const updateHudNow = (): void => {
+    hud.update({
+      fps: smoothedFps,
+      backend: backendLabel,
+      particleCount: particles.count,
+      u: timelineU,
+      phase: currentState.phase,
+      phaseName: currentState.phaseName,
+      playing: !paused,
+      slowMo,
+      cameraMode: cameraDirector.getMode(),
+    });
+  };
+
   // Expose debug handle for automated multi-phase browser inspection
   window.__APP__ = {
     seek: (u: number) => {
       seekTo(u);
       postProcessing.render();
-      hud.update({
-        fps: smoothedFps,
-        backend: backendLabel,
-        particleCount: particles.count,
-        u: timelineU,
-        phase: currentState.phase,
-        phaseName: currentState.phaseName,
-        playing: !paused,
-        slowMo,
-        cameraMode: cameraDirector.getMode(),
-      });
+      updateHudNow();
     },
     setPaused: (nextPaused: boolean) => {
       paused = Boolean(nextPaused);
+      updateHudNow();
     },
     setCameraMode: (mode: CameraMode) => {
       cameraDirector.setMode(mode);
       cameraDirector.update(currentState, 0);
+      postProcessing.render();
+      updateHudNow();
     },
     getTelemetry,
   };
@@ -538,20 +545,6 @@ async function bootstrap(): Promise<void> {
   timer.connect(document);
 
   let hudAccum = 0;
-
-  const updateHudNow = (): void => {
-    hud.update({
-      fps: smoothedFps,
-      backend: backendLabel,
-      particleCount: particles.count,
-      u: timelineU,
-      phase: currentState.phase,
-      phaseName: currentState.phaseName,
-      playing: !paused,
-      slowMo,
-      cameraMode: cameraDirector.getMode(),
-    });
-  };
   updateHudNow();
 
   renderer.setAnimationLoop((timestamp: number) => {

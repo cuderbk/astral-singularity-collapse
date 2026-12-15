@@ -96,7 +96,7 @@ export function createPostProcessing(
     bloomPass = bloom(scenePassColor, 0.65, 0.4, 0.9);
   }
 
-  renderPipeline.outputNode = baseColorNode.add(bloomPass);
+  renderPipeline.outputNode = vec4(baseColorNode.rgb.add(bloomPass.rgb), baseColorNode.a);
 
   const render = (): void => {
     renderPipeline.render();
@@ -111,6 +111,7 @@ export function createPostProcessing(
   };
 
   const dispose = (): void => {
+    bloomPass.dispose();
     scenePass.dispose();
     renderPipeline.dispose();
   };
