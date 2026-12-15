@@ -80,10 +80,12 @@ export function createAccretionDisk(center: THREE.Vector3): AccretionDiskHandle 
     // Continuous unit polar vector (cos(theta), sin(theta)) — strictly zero atan2 seam
     const dirXZ = pXZ.div(safeR);
 
-    // Differential Keplerian orbital angle + logarithmic spiral winding
+    // Differential Keplerian orbital angle + trailing logarithmic spiral winding
+    // Subtracting uSpinPhase * orbitalSpeed from spiralWind evaluates noise at theta + spiralWind - omega*t,
+    // aligning visual plasma swirl, trailing spiral arms, and Doppler approaching shift with +tangentXZ.
     const orbitalSpeed = mix(float(2.8), float(0.65), pow(rNorm, float(0.62)));
     const spiralWind = rNorm.mul(5.6).add(uCollapsePinch.mul(2.4).mul(float(1.0).sub(rNorm)));
-    const spinAngle = uSpinPhase.mul(orbitalSpeed).add(spiralWind);
+    const spinAngle = spiralWind.sub(uSpinPhase.mul(orbitalSpeed));
 
     const cosA = cos(spinAngle);
     const sinA = sin(spinAngle);
