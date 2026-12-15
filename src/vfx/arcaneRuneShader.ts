@@ -52,7 +52,7 @@ const ringGlow = Fn(
     Node<"float">,
   ]) => {
     const dist = abs(r.sub(targetR));
-    const core = smoothstep(halfWidth, halfWidth.mul(0.22), dist);
+    const core = smoothstep(halfWidth.mul(0.22), halfWidth, dist).oneMinus();
     const halo = exp(dist.mul(glowDecay.negate())).mul(0.42);
     return core.add(halo);
   },
@@ -60,7 +60,7 @@ const ringGlow = Fn(
 
 /**
  * Evaluates an 8-point sacred geometry octagram (two nested 45-degree rotated squares)
- * in normalized coordinates, returning [outlineGlow, innerFillHint].
+ * in normalized coordinates, returning combined outline + bloom intensity.
  */
 const octagramGlow = Fn(
   ([p, halfExtent, lineWidth]: [
@@ -74,7 +74,7 @@ const octagramGlow = Fn(
     const dBoxB = abs(max(abs(p45.x), abs(p45.y)).sub(halfExtent));
 
     const dMin = min(dBoxA, dBoxB);
-    const crisp = smoothstep(lineWidth, lineWidth.mul(0.2), dMin);
+    const crisp = smoothstep(lineWidth.mul(0.2), lineWidth, dMin).oneMinus();
     const bloom = exp(dMin.mul(-95.0)).mul(0.35);
     return crisp.add(bloom);
   },
@@ -102,7 +102,7 @@ export function createArcaneRuneCircle(): ArcaneRuneHandle {
   const uDetonationFlash = uniform(0);
   const uDetonationFade = uniform(1);
 
-  const evalRunePattern = Fn(() => {
+  const runeColorFn = Fn(() => {
     const pXZ = positionLocal.xz;
     const pNorm = pXZ.div(RUNE_RADIUS);
     const r = length(pNorm);
@@ -110,11 +110,11 @@ export function createArcaneRuneCircle(): ArcaneRuneHandle {
 
     // Continuous unit polar vector + safe atan2 angle for integer-harmonic radial ticks
     const dir = pNorm.div(safeR);
-    const safeDirX = dir.x.add(smoothstep(float(0.0005), float(0.0), r).mul(0.001));
+    const safeDirX = dir.x.add(smoothstep(float(0.0), float(0.0005), r).oneMinus().mul(0.001));
     const theta = atan(dir.y, safeDirX);
 
     // Outer circular boundary clip so PlaneGeometry corners never show
-    const discMask = smoothstep(float(0.995), float(0.945), r);
+    const discMask = smoothstep(float(0.945), float(0.995), r).oneMinus();
 
     // -------------------------------------------------------------------------
     // 1. Three primary concentric astrolabe rings + fine companion trim lines
@@ -138,25 +138,41 @@ export function createArcaneRuneCircle(): ArcaneRuneHandle {
       float(0.84),
       float(0.96),
       cos(theta.add(uSpinOuter.mul(0.25)).mul(72.0)),
-    ).mul(smoothstep(float(0.865), float(0.875), r).mul(smoothstep(float(0.902), float(0.892), r)));
+    ).mul(
+      smoothstep(float(0.865), float(0.875), r).mul(
+        smoothstep(float(0.892), float(0.902), r).oneMinus(),
+      ),
+    );
 
     const outerMajorTicks = smoothstep(
       float(0.92),
       float(0.985),
       cos(theta.add(uStarSpin).mul(12.0)),
-    ).mul(smoothstep(float(0.835), float(0.848), r).mul(smoothstep(float(0.938), float(0.925), r)));
+    ).mul(
+      smoothstep(float(0.835), float(0.848), r).mul(
+        smoothstep(float(0.925), float(0.938), r).oneMinus(),
+      ),
+    );
 
     const midTicks = smoothstep(
       float(0.86),
       float(0.96),
       cos(theta.sub(uSpinInner.mul(0.4)).mul(48.0)),
-    ).mul(smoothstep(float(0.548), float(0.558), r).mul(smoothstep(float(0.582), float(0.572), r)));
+    ).mul(
+      smoothstep(float(0.548), float(0.558), r).mul(
+        smoothstep(float(0.572), float(0.582), r).oneMinus(),
+      ),
+    );
 
     const innerTicks = smoothstep(
       float(0.88),
       float(0.97),
       cos(theta.add(uStarSpin.mul(0.8)).mul(24.0)),
-    ).mul(smoothstep(float(0.222), float(0.232), r).mul(smoothstep(float(0.252), float(0.242), r)));
+    ).mul(
+      smoothstep(float(0.222), float(0.232), r).mul(
+        smoothstep(float(0.242), float(0.252), r).oneMinus(),
+      ),
+    );
 
     const tickMarks = outerFineTicks
       .mul(0.75)
@@ -176,7 +192,7 @@ export function createArcaneRuneCircle(): ArcaneRuneHandle {
     const thetaOuter = theta.add(uSpinOuter);
 
     const outerBandMask = smoothstep(float(0.69), float(0.715), r).mul(
-      smoothstep(float(0.825), float(0.8), r),
+      smoothstep(float(0.8), float(0.825), r).oneMinus(),
     );
     const outerArcSegments = smoothstep(
       float(-0.08),
@@ -207,7 +223,7 @@ export function createArcaneRuneCircle(): ArcaneRuneHandle {
     const thetaInner = theta.sub(uSpinInner);
 
     const innerBandMask = smoothstep(float(0.35), float(0.375), r).mul(
-      smoothstep(float(0.475), float(0.45), r),
+      smoothstep(float(0.45), float(0.475), r).oneMinus(),
     );
     const innerArcSegments = smoothstep(
       float(-0.12),
@@ -239,7 +255,7 @@ export function createArcaneRuneCircle(): ArcaneRuneHandle {
     );
 
     const starWindow = smoothstep(float(0.245), float(0.27), r).mul(
-      smoothstep(float(0.905), float(0.885), r),
+      smoothstep(float(0.885), float(0.905), r).oneMinus(),
     );
 
     // Outer octagram (halfExtent 0.625 -> corners touch ~0.884 inside outer 0.90 ring)
@@ -258,28 +274,28 @@ export function createArcaneRuneCircle(): ArcaneRuneHandle {
     // 8 radial sacred axis spokes connecting inner ring (0.25) to outer ring (0.90)
     const pStar45 = vec2(pStar.x.sub(pStar.y), pStar.x.add(pStar.y)).mul(0.70710678);
     const spokeDist = min(min(abs(pStar.x), abs(pStar.y)), min(abs(pStar45.x), abs(pStar45.y)));
-    const spokes = smoothstep(float(0.004), float(0.0008), spokeDist).mul(0.55);
+    const spokes = smoothstep(float(0.0008), float(0.004), spokeDist).oneMinus().mul(0.55);
 
     // Subtle central seal ring inside r < 0.25
     const centerSeal = octagramGlow(pStar, float(0.14), float(0.0038))
-      .mul(smoothstep(float(0.245), float(0.20), r))
+      .mul(smoothstep(float(0.2), float(0.245), r).oneMinus())
       .mul(0.7);
 
     const sacredOverlay = outerStar.add(innerStar).add(spokes).mul(starWindow).add(centerSeal);
 
     // -------------------------------------------------------------------------
-    // 5. Radial Organic Dissolve-In + Burn Frontier
+    // 5. Radial Organic Dissolve-In + Burn Frontier (evaluated once per fragment)
     // -------------------------------------------------------------------------
     const dissolveNoise = fbm3D(vec3(pNorm.x.mul(5.2), pNorm.y.mul(5.2), float(1.7)));
     const noisyR = r.add(dissolveNoise.sub(0.5).mul(0.14));
     const revealRadius = uReveal.mul(1.14);
-    const revealMask = smoothstep(revealRadius.add(0.03), revealRadius.sub(0.05), noisyR);
+    const revealMask = smoothstep(revealRadius.sub(0.05), revealRadius.add(0.03), noisyR).oneMinus();
 
     // Emissive burn frontier sweeping outward during Phase 1 reveal
     const burnRing = exp(abs(noisyR.sub(revealRadius)).mul(-32.0))
       .mul(uBurnActive)
       .mul(smoothstep(float(0.01), float(0.08), uReveal))
-      .mul(smoothstep(float(1.0), float(0.88), uReveal));
+      .mul(smoothstep(float(0.88), float(1.0), uReveal).oneMinus());
 
     const patternIntensity = concentricRings
       .add(tickMarks)
@@ -287,18 +303,6 @@ export function createArcaneRuneCircle(): ArcaneRuneHandle {
       .add(innerGlyphBand)
       .add(sacredOverlay)
       .mul(discMask);
-
-    return vec3(patternIntensity, revealMask, burnRing);
-  });
-
-  const runeColorFn = Fn(() => {
-    const evalRes = evalRunePattern();
-    const patternIntensity = evalRes.x;
-    const revealMask = evalRes.y;
-    const burnRing = evalRes.z;
-
-    const pNorm = positionLocal.xz.div(RUNE_RADIUS);
-    const r = length(pNorm);
 
     // Golden-to-violet pulsing HDR energy across Phase 2-3
     const pulseWave = sin(time.mul(3.4).sub(r.mul(10.0))).mul(0.5).add(0.5);
@@ -337,25 +341,6 @@ export function createArcaneRuneCircle(): ArcaneRuneHandle {
     return runeGlow.add(burnGlow);
   });
 
-  const runeOpacityFn = Fn(() => {
-    const evalRes = evalRunePattern();
-    const patternIntensity = evalRes.x;
-    const revealMask = evalRes.y;
-    const burnRing = evalRes.z;
-
-    const visAlpha = clamp(
-      patternIntensity.mul(revealMask).add(burnRing.mul(0.65)),
-      float(0.0),
-      float(1.0),
-    );
-
-    const energyAlpha = clamp(uEnergy.mul(0.9), float(0.0), float(1.0))
-      .mul(float(1.0).sub(uVacuumDip.mul(0.85)))
-      .mul(uDetonationFade);
-
-    return visAlpha.mul(energyAlpha);
-  });
-
   const material = new THREE.MeshBasicNodeMaterial({
     transparent: true,
     depthWrite: false,
@@ -363,8 +348,9 @@ export function createArcaneRuneCircle(): ArcaneRuneHandle {
     side: THREE.DoubleSide,
     fog: false,
   });
+  // Pre-scaled HDR RGB with opacity = 1.0 avoids double-evaluating noise/SDF nodes and prevents alpha squaring
   material.colorNode = runeColorFn();
-  material.opacityNode = runeOpacityFn();
+  material.opacityNode = float(1.0);
 
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "ArcaneFloorRuneCircle";

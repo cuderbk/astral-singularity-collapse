@@ -49,7 +49,7 @@ function smoothstepJS(edge0: number, edge1: number, x: number): number {
  *    HDR cyan-white -> golden-violet spectral transition.
  * 2. Ground Plasma Shockwave Ring at y = 0.15 (radius 2.0 -> 32.0)
  *    with sharp leading plasma wave crest, seam-free turbulent radial streak tail,
- *    and clean alpha fade to 0 by shockwaveProgress = 1.0.
+ *    and smooth fade to 0 by shockwaveProgress = 1.0.
  */
 export function createShockwaveSystem(center: THREE.Vector3): ShockwaveHandle {
   const group = new THREE.Group();
@@ -64,12 +64,12 @@ export function createShockwaveSystem(center: THREE.Vector3): ShockwaveHandle {
   // ---------------------------------------------------------------------------
   const domeGeometry = new THREE.SphereGeometry(1, 64, 48);
 
-  const evalDomeField = Fn(() => {
+  const domeColorFn = Fn(() => {
     const dir = normalize(positionLocal);
     const ndotv = abs(dot(normalize(normalView), normalize(positionViewDirection)));
     const fresnel = oneMinus(saturate(ndotv));
 
-    // Seam-free 3D FBM plasma turbulence across the expanding shell
+    // Seam-free 3D FBM plasma turbulence across the expanding shell (evaluated once per fragment)
     const flowCoord = dir.mul(3.4).add(vec3(0.0, uProgress.mul(-2.2), uProgress.mul(1.3)));
     const plasmaFbm = fbm3D(flowCoord);
     const fineRipple = noise3D(dir.mul(8.5).add(vec3(2.7, uProgress.mul(-4.5), 5.1)));
@@ -92,20 +92,6 @@ export function createShockwaveSystem(center: THREE.Vector3): ShockwaveHandle {
       .add(hotEdge.mul(1.45))
       .add(trailingShell.mul(0.72));
 
-    const shellAlpha = clamp(
-      outerRim.mul(0.85).add(trailingShell.mul(0.55)),
-      float(0.0),
-      float(1.0),
-    );
-
-    return vec3(shellIntensity, shellAlpha, plasmaFbm);
-  });
-
-  const domeColorFn = Fn(() => {
-    const field = evalDomeField();
-    const shellIntensity = field.x;
-    const plasmaFbm = field.z;
-
     // HDR cyan-white -> golden -> violet spectral progression across shockwaveProgress
     const cyanWhiteHDR = vec3(2.25, 2.75, 3.25);
     const goldHDR = vec3(2.35, 1.55, 0.45);
@@ -124,12 +110,6 @@ export function createShockwaveSystem(center: THREE.Vector3): ShockwaveHandle {
     return finalCol.mul(shellIntensity).mul(uFade);
   });
 
-  const domeOpacityFn = Fn(() => {
-    const field = evalDomeField();
-    const shellAlpha = field.y;
-    return shellAlpha.mul(uFade);
-  });
-
   const domeMaterial = new THREE.MeshBasicNodeMaterial({
     transparent: true,
     depthWrite: false,
@@ -137,8 +117,9 @@ export function createShockwaveSystem(center: THREE.Vector3): ShockwaveHandle {
     side: THREE.DoubleSide,
     fog: false,
   });
+  // Pre-scaled HDR RGB with opacity = 1.0 avoids double-evaluating noise/Fresnel nodes and prevents alpha squaring
   domeMaterial.colorNode = domeColorFn();
-  domeMaterial.opacityNode = domeOpacityFn();
+  domeMaterial.opacityNode = float(1.0);
 
   const domeMesh = new THREE.Mesh(domeGeometry, domeMaterial);
   domeMesh.name = "DetonationFresnelDome";
@@ -152,16 +133,16 @@ export function createShockwaveSystem(center: THREE.Vector3): ShockwaveHandle {
   const groundGeometry = new THREE.PlaneGeometry(2, 2, 1, 1);
   groundGeometry.rotateX(-Math.PI / 2);
 
-  const evalGroundWave = Fn(() => {
+  const groundColorFn = Fn(() => {
     const pXZ = positionLocal.xz;
     const rNorm = length(pXZ);
     const safeR = max(rNorm, float(0.0001));
     const dirXZ = pXZ.div(safeR);
 
     // Prevent any square plane-corner visibility outside unit circle
-    const outerClip = smoothstep(float(0.995), float(0.915), rNorm);
+    const outerClip = smoothstep(float(0.915), float(0.995), rNorm).oneMinus();
 
-    // Seam-free turbulent radial streaks evaluated on unit direction + radial offset
+    // Seam-free turbulent radial streaks evaluated once on unit direction + radial offset
     const radialFlow = rNorm.mul(5.8).sub(uProgress.mul(4.2));
     const streakFbm = fbm3D(vec3(dirXZ.x.mul(7.5), dirXZ.y.mul(7.5), radialFlow));
     const fineStreaks = noise3D(
@@ -170,13 +151,17 @@ export function createShockwaveSystem(center: THREE.Vector3): ShockwaveHandle {
 
     // Sharp leading plasma wave crest at rNorm = CREST_NORM_R
     const crestDist = abs(rNorm.sub(CREST_NORM_R));
-    const crestSharp = smoothstep(float(0.036), float(0.004), crestDist);
+    const crestSharp = smoothstep(float(0.004), float(0.036), crestDist).oneMinus();
     const crestGlow = exp(crestDist.mul(-34.0)).mul(0.85);
     const leadingCrest = crestSharp.add(crestGlow);
 
     // Turbulent radial streak tail strictly trailing inside the leading crest
     const behindCrest = max(float(CREST_NORM_R).sub(rNorm), float(0.0));
-    const behindMask = smoothstep(float(CREST_NORM_R + 0.025), float(CREST_NORM_R - 0.03), rNorm);
+    const behindMask = smoothstep(
+      float(CREST_NORM_R - 0.03),
+      float(CREST_NORM_R + 0.025),
+      rNorm,
+    ).oneMinus();
     const innerCutout = smoothstep(float(0.18), float(0.45), rNorm);
     const tailDecay = exp(behindCrest.mul(-5.6));
 
@@ -186,19 +171,6 @@ export function createShockwaveSystem(center: THREE.Vector3): ShockwaveHandle {
     const plasmaTail = behindMask.mul(innerCutout).mul(tailDecay).mul(streakPattern);
 
     const waveIntensity = leadingCrest.mul(1.35).add(plasmaTail.mul(1.05)).mul(outerClip);
-    const waveAlpha = clamp(
-      leadingCrest.mul(0.9).add(plasmaTail.mul(0.75)),
-      float(0.0),
-      float(1.0),
-    ).mul(outerClip);
-
-    return vec3(waveIntensity, waveAlpha, leadingCrest);
-  });
-
-  const groundColorFn = Fn(() => {
-    const wave = evalGroundWave();
-    const waveIntensity = wave.x;
-    const leadingCrest = wave.z;
 
     const cyanWhiteHDR = vec3(2.2, 2.75, 3.2);
     const goldHDR = vec3(2.45, 1.62, 0.48);
@@ -217,12 +189,6 @@ export function createShockwaveSystem(center: THREE.Vector3): ShockwaveHandle {
     return finalCol.mul(waveIntensity).mul(uFade);
   });
 
-  const groundOpacityFn = Fn(() => {
-    const wave = evalGroundWave();
-    const waveAlpha = wave.y;
-    return waveAlpha.mul(uFade);
-  });
-
   const groundMaterial = new THREE.MeshBasicNodeMaterial({
     transparent: true,
     depthWrite: false,
@@ -230,8 +196,9 @@ export function createShockwaveSystem(center: THREE.Vector3): ShockwaveHandle {
     side: THREE.DoubleSide,
     fog: false,
   });
+  // Pre-scaled HDR RGB with opacity = 1.0 avoids double-evaluating noise nodes and prevents alpha squaring
   groundMaterial.colorNode = groundColorFn();
-  groundMaterial.opacityNode = groundOpacityFn();
+  groundMaterial.opacityNode = float(1.0);
 
   const groundMesh = new THREE.Mesh(groundGeometry, groundMaterial);
   groundMesh.name = "GroundPlasmaShockwaveRing";
