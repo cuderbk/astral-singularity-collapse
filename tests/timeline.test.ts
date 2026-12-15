@@ -57,6 +57,23 @@ describe("evaluateTimeline", () => {
     expect(calm.vacuumDip).toBe(0);
   });
 
+  it("holds the dark vacuum trough across u = 0.75..0.76 without premature rebound or snap", () => {
+    const preDetonation = evaluateTimeline(0.759);
+    expect(preDetonation.iblMultiplier).toBeLessThan(0.15);
+    expect(preDetonation.vacuumDip).toBeGreaterThan(0.8);
+    expect(preDetonation.singularityLightIntensity).toBeLessThan(150);
+    expect(preDetonation.singularityRadius).toBeLessThan(0.05);
+
+    const boundary = evaluateTimeline(0.76);
+    expect(boundary.singularityRadius).toBeCloseTo(0, 4);
+    expect(boundary.singularityLightIntensity).toBeLessThan(150);
+    for (let c = 0; c < 3; c++) {
+      expect(
+        Math.abs(boundary.singularityLightColor[c] - preDetonation.singularityLightColor[c]),
+      ).toBeLessThan(0.05);
+    }
+  });
+
   it("triggers the Detonation Impact at u = 0.765 and recovers smoothly", () => {
     const preDetonation = evaluateTimeline(0.759);
     expect(preDetonation.chromaticAberration).toBe(0);
@@ -114,6 +131,11 @@ describe("evaluateTimeline", () => {
     expect(afterBackwardScrub.chromaticAberration).toBe(0);
     expect(afterBackwardScrub.shockwaveProgress).toBe(0);
     expect(afterBackwardScrub.iblMultiplier).toBe(1.0);
+
+    const vacuum = evaluateTimeline(0.75);
+    expect(vacuum.vacuumDip).toBeGreaterThan(0.8);
+    const afterVacuumScrub = evaluateTimeline(0.15);
+    expect(afterVacuumScrub).toEqual(fresh);
   });
 });
 

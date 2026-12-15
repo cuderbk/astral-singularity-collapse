@@ -128,20 +128,20 @@ export function evaluateTimeline(rawU: number): TimelineState {
     1,
   );
 
-  // Collapse pinch & Vacuum Dip (peaks at u = 0.75)
+  // Collapse pinch & Vacuum Dip (peaks at u = 0.75 and holds dark trough through u = 0.76)
   const collapsePinch =
-    smootherstep(0.62, 0.75, u) * (1 - smootherstep(0.75, 0.764, u));
+    smootherstep(0.62, 0.75, u) * (1 - smootherstep(0.76, 0.768, u));
 
   const vacuumDip =
-    smootherstep(0.732, 0.75, u) * (1 - smootherstep(0.75, 0.761, u));
+    smootherstep(0.732, 0.75, u) * (1 - smootherstep(0.76, 0.766, u));
 
   const iblDipEnvelope =
-    smootherstep(0.732, 0.75, u) * (1 - smootherstep(0.75, 0.79, u));
+    smootherstep(0.732, 0.75, u) * (1 - smootherstep(0.76, 0.79, u));
   const iblMultiplier = lerp(1.0, 0.04, iblDipEnvelope);
 
-  // Singularity core radius: grows to ~3.8, pinches down at 0.74-0.76, residual pulse then fades
+  // Singularity core radius: grows to ~3.8, pinches smoothly to 0 by u = 0.76, residual pulse then fades
   const growthRadius = 3.8 * smootherstep(0.08, 0.64, u);
-  const pinchShrink = 1 - 0.965 * smootherstep(0.67, 0.75, u);
+  const pinchShrink = 1 - smootherstep(0.67, 0.76, u);
   const postBlastResidual =
     0.85 * smootherstep(0.76, 0.785, u) * (1 - smootherstep(0.82, 0.96, u));
   const singularityRadius =
